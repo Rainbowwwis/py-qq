@@ -17,9 +17,40 @@ from ..models import (
 )
 from ..services.dispatch_service import find_candidates
 from ..utils.auth import login_required, role_required
+from ..utils.ownership import can_call_dispatch
 from ..utils.response import fail, ok
 
 bp = Blueprint('dispatch', __name__, url_prefix='/dispatch')
+
+
+@bp.get('/mine')
+@role_required(Role.RESCUER)
+def my_dispatches():
+    """我被呼叫的派单列表（含工单概要），供救护员接单前查看现场信息。"""
+    records = (
+        DispatchRecord.query.filter_by(rescuer_id=g.current_user.id)
+        .order_by(DispatchRecord.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    data = []
+    for record in records:
+        item = record.to_dict()
+        order = record.order
+        item['order'] = {
+            'id': order.id,
+            'elder_id': order.elder_id,
+            'level': order.level,
+            'status': order.status,
+            'address': order.address,
+            'latitude': order.latitude,
+            'longitude': order.longitude,
+            'ai_summary': order.ai_summary,
+            'need_120': order.need_120,
+            'created_at': order.created_at.isoformat() if order.created_at else None,
+        }
+        data.append(item)
+    return ok(data)
 
 
 @bp.get('/orders/<int:order_id>/candidates')
@@ -29,6 +60,8 @@ def candidates(order_id: int):
     order = db.session.get(HelpOrder, order_id)
     if not order:
         return fail('工单不存在', code=404)
+    if not can_call_dispatch(g.current_user, order):
+        return fail('无权查看该工单的调度信息', code=403, http_status=403)
 
     limit = int(request.args.get('limit', 5))
     return ok(find_candidates(order.latitude, order.longitude, limit=limit))
@@ -41,6 +74,8 @@ def call_rescuers(order_id: int):
     order = db.session.get(HelpOrder, order_id)
     if not order:
         return fail('工单不存在', code=404)
+    if not can_call_dispatch(g.current_user, order):
+        return fail('无权对该工单发起派单', code=403, http_status=403)
     if order.status not in (OrderStatus.PENDING, OrderStatus.DISPATCHING):
         return fail('当前工单状态不可派单')
 

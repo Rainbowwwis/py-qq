@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 from flask import Blueprint, g, request
 
 from ..extensions import db
-from ..models import HelpOrder, OrderStatus, Role, TriggerType, User
+from ..models import DispatchRecord, HelpOrder, OrderStatus, Role, TriggerType, User
 from ..services.ai_service import grade_emergency
 from ..utils.auth import login_required
+from ..utils.ownership import can_cancel_order, can_view_order
 from ..utils.response import fail, ok
 
 bp = Blueprint('order', __name__, url_prefix='/orders')
@@ -63,15 +64,29 @@ def create_order():
 @bp.get('')
 @login_required
 def list_orders():
-    """我发起或与我绑定的工单列表，按创建时间倒序。"""
+    """工单列表：家属可见自己发起及所绑定老人的全部工单；老人可见自己的；机构可见全部。"""
     user = g.current_user
     query = HelpOrder.query
-    if user.role == Role.ELDER:
+    if user.role == Role.ORG:
+        pass
+    elif user.role == Role.ELDER:
         query = query.filter(HelpOrder.elder_id == user.id)
     elif user.role == Role.FAMILY:
-        query = query.filter(HelpOrder.creator_id == user.id)
+        query = query.filter(
+            db.or_(
+                HelpOrder.creator_id == user.id,
+                HelpOrder.elder_id == user.bound_elder_id,
+            )
+        )
     else:
-        query = query.filter(HelpOrder.creator_id == user.id)
+        # 救护员：仅可见自己被呼叫过的工单
+        query = query.filter(
+            HelpOrder.id.in_(
+                db.session.query(DispatchRecord.order_id).filter(
+                    DispatchRecord.rescuer_id == user.id
+                )
+            )
+        )
 
     orders = query.order_by(HelpOrder.created_at.desc()).limit(50).all()
     return ok([order.to_dict() for order in orders])
@@ -83,6 +98,8 @@ def get_order(order_id: int):
     order = db.session.get(HelpOrder, order_id)
     if not order:
         return fail('工单不存在', code=404)
+    if not can_view_order(g.current_user, order):
+        return fail('无权查看该工单', code=403, http_status=403)
     data = order.to_dict()
     data['dispatches'] = [record.to_dict() for record in order.dispatches]
     return ok(data)
@@ -94,6 +111,8 @@ def cancel_order(order_id: int):
     order = db.session.get(HelpOrder, order_id)
     if not order:
         return fail('工单不存在', code=404)
+    if not can_cancel_order(g.current_user, order):
+        return fail('无权取消该工单', code=403, http_status=403)
     if order.status in (OrderStatus.FINISHED, OrderStatus.CANCELLED):
         return fail('当前状态不可取消')
     order.status = OrderStatus.CANCELLED

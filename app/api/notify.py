@@ -4,7 +4,7 @@
 语音外呼后可在此文件内补实现，接口形态保持不变。
 """
 
-from flask import Blueprint, request
+from flask import Blueprint, g, request
 
 from ..extensions import db
 from ..models import (
@@ -14,6 +14,7 @@ from ..models import (
     OrderLevel,
 )
 from ..utils.auth import login_required
+from ..utils.ownership import can_view_order
 from ..utils.response import fail, ok
 
 bp = Blueprint('notify', __name__, url_prefix='/notify')
@@ -26,6 +27,8 @@ def notify(order_id: int):
     order = db.session.get(HelpOrder, order_id)
     if not order:
         return fail('工单不存在', code=404)
+    if not can_view_order(g.current_user, order):
+        return fail('无权操作该工单的通知', code=403, http_status=403)
 
     body = request.get_json(silent=True) or {}
     channels = body.get('channels') or [NotifyChannel.WECHAT]
@@ -56,6 +59,12 @@ def notify(order_id: int):
 @bp.get('/orders/<int:order_id>')
 @login_required
 def list_notifications(order_id: int):
+    order = db.session.get(HelpOrder, order_id)
+    if not order:
+        return fail('工单不存在', code=404)
+    if not can_view_order(g.current_user, order):
+        return fail('无权查看该工单的通知', code=403, http_status=403)
+
     logs = (
         NotificationLog.query.filter_by(order_id=order_id)
         .order_by(NotificationLog.created_at.desc())

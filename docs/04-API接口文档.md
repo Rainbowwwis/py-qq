@@ -55,6 +55,7 @@ POST /api/v1/orders
 | --- | --- | --- | --- |
 | GET | `/dispatch/orders/{id}/candidates` | 登录 | 附近可调度救护员（距离+评分排序） |
 | POST | `/dispatch/orders/{id}/call` | 登录 | 向最近 N 名救护员发起呼叫，生成派单记录 |
+| GET | `/dispatch/mine` | 救护员 | 我的派单列表（含工单概要，`dispatch_id` 来源） |
 | POST | `/dispatch/{dispatch_id}/accept` | 救护员 | 接单（工单转 accepted，通知家属） |
 | POST | `/dispatch/{dispatch_id}/arrive` | 救护员 | 标记到达 |
 | POST | `/dispatch/{dispatch_id}/finish` | 救护员 | 完成服务（累计接单数） |
