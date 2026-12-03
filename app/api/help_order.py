@@ -7,6 +7,7 @@ from flask import Blueprint, g, request
 from ..extensions import db
 from ..models import DispatchRecord, HelpOrder, OrderStatus, Role, TriggerType, User
 from ..services.ai_service import grade_emergency
+from ..services.binding_service import bound_elder_ids, is_bound
 from ..utils.auth import login_required
 from ..utils.ownership import can_cancel_order, can_view_order
 from ..utils.response import fail, ok
@@ -21,7 +22,30 @@ def create_order():
     body = request.get_json(silent=True) or {}
     user = g.current_user
 
-    elder_id = body.get('elder_id') or (user.id if user.role == Role.ELDER else user.bound_elder_id)
+    elder_id = body.get('elder_id')
+    if user.role == Role.ELDER:
+        # 老人只能为自己求助
+        elder_id = user.id
+    elif user.role == Role.FAMILY:
+        # 家属只能为已绑定的老人求助；未绑定则与该老人无关
+        bound = bound_elder_ids(user)
+        if not bound:
+            return fail('尚未绑定任何老人，无法代为发起求助', code=403, http_status=403)
+        if not elder_id:
+            # 只绑定一位老人时自动代入，绑定多位必须显式指定
+            if len(bound) == 1:
+                elder_id = bound[0]
+            else:
+                return fail('您绑定了多位老人，请指定求助对象')
+        elif not is_bound(user, elder_id):
+            return fail('您与该老人未建立绑定关系，无法代为求助', code=403, http_status=403)
+    elif user.role == Role.ORG:
+        # 机构可代任意老人发起，需显式指定
+        if not elder_id:
+            return fail('机构代发须指定老人 ID')
+    else:
+        return fail('当前角色不能发起求助', code=403, http_status=403)
+
     if not elder_id:
         return fail('缺少老人账号信息，请先绑定家属关系')
 
@@ -64,7 +88,11 @@ def create_order():
 @bp.get('')
 @login_required
 def list_orders():
-    """工单列表：家属可见自己发起及所绑定老人的全部工单；老人可见自己的；机构可见全部。"""
+    """工单列表。
+
+    老人与家属看到的是同一批工单——判定锚点是「工单所属的老人」：
+    老人看所有 elder_id == 本人的；家属看所有 elder_id 在其绑定集合内的。
+    """
     user = g.current_user
     query = HelpOrder.query
     if user.role == Role.ORG:
@@ -72,12 +100,10 @@ def list_orders():
     elif user.role == Role.ELDER:
         query = query.filter(HelpOrder.elder_id == user.id)
     elif user.role == Role.FAMILY:
-        query = query.filter(
-            db.or_(
-                HelpOrder.creator_id == user.id,
-                HelpOrder.elder_id == user.bound_elder_id,
-            )
-        )
+        bound = bound_elder_ids(user)
+        if not bound:
+            return ok([])
+        query = query.filter(HelpOrder.elder_id.in_(bound))
     else:
         # 救护员：仅可见自己被呼叫过的工单
         query = query.filter(

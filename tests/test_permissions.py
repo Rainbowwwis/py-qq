@@ -40,11 +40,11 @@ def test_unrelated_family_cannot_view_order(client):
     """家属只能看自己绑定的老人，跨老人查看应 403。"""
     elder_a = _register(client, '13900000002', 'elder', latitude=23.1292, longitude=113.2644)
     family_a = _register(
-        client, '13900000003', 'family', bound_elder_id=elder_a['user']['id']
+        client, '13900000003', 'family', bound_elder_ids=[elder_a['user']['id']]
     )
     elder_b = _register(client, '13900000004', 'elder', latitude=23.1292, longitude=113.2644)
     family_b = _register(
-        client, '13900000005', 'family', bound_elder_id=elder_b['user']['id']
+        client, '13900000005', 'family', bound_elder_ids=[elder_b['user']['id']]
     )
 
     order = _create_order(client, family_a['token'])

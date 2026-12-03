@@ -33,8 +33,8 @@ class User(db.Model):
     latitude = db.Column(db.Float)
     longitude = db.Column(db.Float)
 
-    # 家属/机构与老人的绑定关系
-    bound_elder_id = db.Column(db.Integer, db.ForeignKey('user.id'), index=True)
+    # 家属与老人的绑定关系见 FamilyElderBinding（多对多），
+    # 一位家属可绑定多位老人，一位老人也可有多位家属。
 
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
@@ -49,6 +49,10 @@ class User(db.Model):
         return check_password_hash(self.password_hash, raw_password)
 
     def to_dict(self) -> dict:
+        # bound_elder_ids 对所有角色恒定存在：家属为已绑定的老人列表，
+        # 其余角色为空列表。前端可直接读取，无需按角色分支。
+        from ..services.binding_service import bound_elder_ids
+
         return {
             'id': self.id,
             'phone': self.phone,
@@ -57,7 +61,7 @@ class User(db.Model):
             'address': self.address,
             'latitude': self.latitude,
             'longitude': self.longitude,
-            'bound_elder_id': self.bound_elder_id,
+            'bound_elder_ids': bound_elder_ids(self),
         }
 
     def __repr__(self) -> str:  # pragma: no cover

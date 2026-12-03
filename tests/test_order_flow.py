@@ -26,7 +26,7 @@ def test_knock_order_flow(client):
     elder = _register(
         client, '13800000002', 'elder', latitude=23.13, longitude=113.26, address='测试地址'
     )['data']
-    family = _register(client, '13800000003', 'family', bound_elder_id=elder['user']['id'])['data']
+    family = _register(client, '13800000003', 'family', bound_elder_ids=[elder['user']['id']])['data']
 
     resp = client.post(
         '/api/v1/orders',
@@ -43,7 +43,7 @@ def test_knock_order_flow(client):
 
 def test_critical_transcript_escalates_to_l3(client):
     elder = _register(client, '13800000004', 'elder', latitude=23.13, longitude=113.26)['data']
-    family = _register(client, '13800000005', 'family', bound_elder_id=elder['user']['id'])['data']
+    family = _register(client, '13800000005', 'family', bound_elder_ids=[elder['user']['id']])['data']
 
     resp = client.post(
         '/api/v1/orders',

@@ -5,30 +5,37 @@
 - 归属（utils/ownership.py）解决「这张单跟你有没有关系」——资源级校验。
 
 两者是正交的：登录成功不代表有权操作任意工单。
+
+判定锚点统一为「工单所属的老人（order.elder_id）」：
+- 老人本人 → elder_id == 本人
+- 家属 → 与该老人存在绑定关系
+因此老人与其绑定家属看到的工单集合天然一致。
 """
 
 from ..models import DispatchRecord, Role
+from ..services.binding_service import is_bound
 
 
 def is_order_owner(user, order) -> bool:
-    """是否为工单的发起人或求助老人本人。"""
-    return user.id in (order.creator_id, order.elder_id)
+    """是否为工单的发起人。"""
+    return user.id == order.creator_id
+
+
+def is_order_elder(user, order) -> bool:
+    """是否为工单所属的老人本人。"""
+    return user.id == order.elder_id
 
 
 def is_bound_family(user, order) -> bool:
-    """是否为该老人的家属（通过 bound_elder_id 绑定）。"""
-    return (
-        user.role == Role.FAMILY
-        and user.bound_elder_id is not None
-        and user.bound_elder_id == order.elder_id
-    )
+    """是否为该工单所属老人的家属（存在绑定关系）。"""
+    return is_bound(user, order.elder_id)
 
 
 def can_view_order(user, order) -> bool:
     """能否查看该工单。
 
-    家属/老人看自己相关的全部工单；机构看全部；
-    救护员仅能查看「自己已被呼叫过」的工单（否则无法得知现场地址与坐标）。
+    老人看所有关于自己的；家属看与该老人有绑定关系的全部工单；
+    机构看全部；救护员仅能查看「自己已被呼叫过」的工单（否则无法得知现场地址与坐标）。
     """
     if user.role == Role.ORG:
         return True
@@ -39,16 +46,22 @@ def can_view_order(user, order) -> bool:
             ).first()
             is not None
         )
-    return is_order_owner(user, order) or is_bound_family(user, order)
+    if user.role == Role.ELDER:
+        return is_order_elder(user, order)
+    return is_bound_family(user, order)
 
 
 def can_cancel_order(user, order) -> bool:
     """能否取消该工单。
 
-    规则：发起人或求助老人本人可取消。家属代为建单时，
-    老人与家属均可取消（creator_id 与 elder_id 命中其一即可）。
+    规则：老人本人可取消；家属仅能取消「自己发起的」工单——
+    未绑定该老人则与该工单无关，连查看权都没有。
     """
-    return is_order_owner(user, order)
+    if user.role == Role.ELDER:
+        return is_order_elder(user, order)
+    if user.role == Role.RESCUER or user.role == Role.ORG:
+        return False
+    return is_order_owner(user, order) and is_bound_family(user, order)
 
 
 def can_call_dispatch(user, order) -> bool:
@@ -60,4 +73,4 @@ def can_call_dispatch(user, order) -> bool:
         return False
     if user.role == Role.ORG:
         return True
-    return is_order_owner(user, order) or is_bound_family(user, order)
+    return can_view_order(user, order)

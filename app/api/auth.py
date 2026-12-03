@@ -4,6 +4,7 @@ from flask import Blueprint, g, request
 
 from ..extensions import db
 from ..models import CertType, RescuerProfile, Role, User, VerifyStatus
+from ..services.binding_service import bind_elder
 from ..utils.auth import issue_token, login_required, role_required
 from ..utils.response import fail, ok
 
@@ -12,7 +13,10 @@ bp = Blueprint('auth', __name__, url_prefix='/auth')
 
 @bp.post('/register')
 def register():
-    """手机号 + 密码注册。role=rescuer 时同步创建待审核的救护员档案。"""
+    """手机号 + 密码注册。role=rescuer 时同步创建待审核的救护员档案。
+
+    role=family 时可通过 bound_elder_ids 建立与多位老人的绑定关系。
+    """
     body = request.get_json(silent=True) or {}
     phone = (body.get('phone') or '').strip()
     password = body.get('password') or ''
@@ -34,7 +38,6 @@ def register():
         address=body.get('address') or '',
         latitude=body.get('latitude'),
         longitude=body.get('longitude'),
-        bound_elder_id=body.get('bound_elder_id'),
     )
     user.set_password(password)
     db.session.add(user)
@@ -52,6 +55,15 @@ def register():
         )
 
     db.session.commit()
+
+    # 家属绑定多位老人：仅接受真实存在且角色为 elder 的账号
+    if role == Role.FAMILY:
+        for elder_id in body.get('bound_elder_ids') or []:
+            elder = db.session.get(User, elder_id)
+            if elder and elder.role == Role.ELDER:
+                bind_elder(user, elder.id)
+        db.session.commit()
+
     return ok({'user': user.to_dict(), 'token': issue_token(user.id)}, msg='注册成功')
 
 

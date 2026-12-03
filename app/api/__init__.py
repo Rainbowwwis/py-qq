@@ -2,11 +2,12 @@
 
 from flask import Blueprint
 
-from . import auth, dispatch, help_order, notify
+from . import auth, dispatch, family, help_order, notify
 
 api_bp = Blueprint('api', __name__, url_prefix='/api/v1')
 
 api_bp.register_blueprint(auth.bp)
+api_bp.register_blueprint(family.bp)
 api_bp.register_blueprint(help_order.bp)
 api_bp.register_blueprint(dispatch.bp)
 api_bp.register_blueprint(notify.bp)

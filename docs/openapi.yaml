@@ -37,7 +37,7 @@ info:
     | role | 含义 | 说明 |
     | --- | --- | --- |
     | `elder` | 老人 | 账号字段极少，适老化设计 |
-    | `family` | 家属 | 通过 `bound_elder_id` 绑定老人 |
+    | `family` | 家属 | 通过 `bound_elder_ids` 绑定多位老人（多对多） |
     | `rescuer` | 持证救护员 | 注册时同步创建待审核档案 |
     | `org` | 机构/社区/志愿组织 | 调度情况查看方 |
 
@@ -129,7 +129,7 @@ paths:
 
         - `role` 缺省为 `family`
         - `role = rescuer` 时会**同步创建一条待审核（`pending`）的救护员档案**
-        - `bound_elder_id` 用于家属绑定老人，一个老人可以绑定多个家属
+        - `bound_elder_ids` 为家属绑定的老人 ID 列表（多对多）：一位家属可绑定多位老人，一位老人也可有多位家属
         - `latitude` / `longitude` / `address` 用于就近调度，老人的定位通常由端上自动上报
       security: []
       requestBody:
@@ -156,7 +156,8 @@ paths:
                   password: test123456
                   role: family
                   name: 张女士
-                  bound_elder_id: 1
+                  bound_elder_ids:
+                  - 1
               救护员注册:
                 summary: 救护员账号，附带资质信息
                 value:
@@ -189,7 +190,7 @@ paths:
                         address: 广州市越秀区东风东路 100 号 3 楼
                         latitude: 23.1292
                         longitude: 113.2644
-                        bound_elder_id:
+                        bound_elder_ids: [1]
                       token: YmxlLWFhMWYtY2ZiYS1kZjQ2YTI4NmQ4ZjFi
                 手机号已注册:
                   value:
@@ -237,7 +238,7 @@ paths:
                         address: 广州市越秀区东风东路 100 号 3 楼
                         latitude: 23.1292
                         longitude: 113.2644
-                        bound_elder_id:
+                        bound_elder_ids: [1]
                       token: YmxlLWFhMWYtY2ZiYS1kZjQ2YTI4NmQ4ZjFi
                 账号或密码错误:
                   value:
@@ -284,7 +285,7 @@ paths:
                   address: 广州市天河区
                   latitude: 23.1245
                   longitude: 113.2801
-                  bound_elder_id:
+                  bound_elder_ids: [1]
                   rescuer_profile:
                     id: 1
                     user_id: 7
@@ -379,7 +380,7 @@ paths:
         **调用方**：小程序老人端、家属端，或 ESP32 硬件经网关代为上报。
 
         处理流程：
-        1. 确定老人身份：优先取 `elder_id`，否则老人本人取自己的 id、家属取 `bound_elder_id`
+        1. 确定老人身份：老人本人取自己；家属须已绑定该老人，绑定 1 位可省略 `elder_id`，绑定≥2 位时必须指定
         2. 坐标回退：请求未带经纬度时回落到老人账号上登记的地址坐标
         3. 调用 `grade_emergency()` 做 AI 分级（当前为关键词规则，接口形态与真实大模型一致）
         4. 工单落库，**状态直接置为 `dispatching`**（分级与建单是同一步，不经过 pending）
@@ -1050,6 +1051,139 @@ paths:
                   success: false
                   created_at: "2026-12-03T07:16:10.228415+00:00"
 
+  /api/v1/family/elders:
+    get:
+      tags:
+      - 05 家属绑定
+      summary: 我绑定的老人列表
+      description: 返回当前家属账号绑定的全部老人。一位家属可绑定多位老人；未绑定任何老人时返回空数组。
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  msg:
+                    type: string
+                    example: ok
+                  data:
+                    type: array
+                    nullable: true
+                    items:
+                      $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/family/bind:
+    post:
+      tags:
+      - 05 家属绑定
+      summary: 绑定一位老人
+      description: 建立家属与老人的绑定关系。绑定后该家属即可代该老人建单、查看并取消其工单。⚠️ 中期审查前建议不对小程序开放此接口，否则任何家属只要知道老人 ID 即可绑定并查看其全部工单历史。
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BindRequest'
+            examples:
+              绑定老人1:
+                value:
+                  elder_id: 1
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  msg:
+                    type: string
+                    example: 绑定成功
+                  data:
+                    type: object
+                    nullable: true
+                    properties:
+                      elder_id:
+                        type: integer
+                        example: 1
+                      bound_elder_ids:
+                        type: array
+                        items:
+                          type: integer
+                        example:
+                        - 1
+                        - 2
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/family/bind/{elder_id}:
+    delete:
+      tags:
+      - 05 家属绑定
+      summary: 解除与某位老人的绑定
+      description: 解除后该家属不再能代该老人建单、查看或取消其工单。
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: elder_id
+        in: path
+        required: true
+        description: 要解除绑定的老人账号 ID
+        schema:
+          type: integer
+        example: 1
+      responses:
+        '200':
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  msg:
+                    type: string
+                    example: 已解除绑定
+                  data:
+                    type: object
+                    nullable: true
+                    properties:
+                      elder_id:
+                        type: integer
+                        example: 1
+                      bound_elder_ids:
+                        type: array
+                        items:
+                          type: integer
+                        example:
+                        - 1
+                        - 2
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     BearerAuth:
@@ -1129,12 +1263,15 @@ components:
           format: double
           nullable: true
           example: 113.2644
-        bound_elder_id:
-          type: integer
+        bound_elder_ids:
+          type: array
+          items:
+            type: integer
           nullable: true
-          description: 绑定的老人 ID（家属与机构使用）
-          example: 1
-
+          description: 绑定的老人 ID 列表（家属多对多绑定，实时计算，不落库字段）
+          example:
+          - 1
+          - 2
     RescuerProfile:
       type: object
       description: 持证救护员档案，与 user 表 1:1 扩展
@@ -1477,11 +1614,6 @@ components:
           format: double
           nullable: true
           example: 113.2644
-        bound_elder_id:
-          type: integer
-          nullable: true
-          description: 绑定的老人 ID（家属注册时使用）
-          example: 1
         cert_type:
           type: string
           enum: [red_cross, nurse, doctor, aha, other]
@@ -1497,6 +1629,14 @@ components:
           description: 证件照片 URL，仅 role=rescuer 时生效
           example: ""
 
+        bound_elder_ids:
+          type: array
+          items:
+            type: integer
+          nullable: true
+          description: 要绑定的老人 ID 列表，仅 role=family 生效。一位家属可绑定多位老人。
+          example:
+          - 1
     LoginRequest:
       type: object
       required: [phone, password]
@@ -1535,8 +1675,8 @@ components:
       properties:
         elder_id:
           type: integer
-          description: |
-            指定老人 ID。省略时：老人本人取自己，家属取其 `bound_elder_id`。
+          description: |-
+            指定求助对象老人 ID。老人本人自动取自己；家属须绑定该老人，绑定 1 位可省略，绑定≥2 位时必须指定，否则 400。
           example: 1
         trigger_type:
           type: string
@@ -1605,3 +1745,31 @@ components:
             description: 该工单的派单记录
             items:
               $ref: '#/components/schemas/DispatchRecord'
+    FamilyElderBinding:
+      type: object
+      description: 家属—老人绑定关系（多对多），见 family_elder_binding 表
+      properties:
+        id:
+          type: integer
+          example: 1
+        family_id:
+          type: integer
+          description: 家属账号 ID
+          example: 2
+        elder_id:
+          type: integer
+          description: 老人账号 ID
+          example: 1
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+    BindRequest:
+      type: object
+      required:
+      - elder_id
+      properties:
+        elder_id:
+          type: integer
+          description: 要绑定的老人账号 ID，必须是系统中已存在的老人账号
+          example: 1
