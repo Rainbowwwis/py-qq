@@ -71,58 +71,32 @@ servers:
   description: 备用
 
 tags:
-- name: 认证与账号
+- name: 01 认证与账号
   description: 注册、登录、当前用户、救护员位置上
   x-apifox-folder: 01 认证与账号
-- name: 求助工单
+- name: 02 求助工单
   description: 敲击/语音触发建单、AI 分级、工单查询与取消
   x-apifox-folder: 02 求助工单
-- name: 就近派单
+- name: 03 就近派单
   description: 候选救护员筛选、呼叫、接单、到达、完成
   x-apifox-folder: 03 就近派单
-- name: 三方通知
+- name: 04 三方通知
   description: 家属 / 机构 / 120 的通知触发与留痕
   x-apifox-folder: 04 三方通知
-- name: 系统
+- name: 05 家属绑定
+  description: 家属与老人的多对多绑定关系管理
+  x-apifox-folder: 05 家属绑定
+- name: 06 系统
   description: 健康检查等运维接口
-  x-apifox-folder: 05 系统
+  x-apifox-folder: 06 系统
 
 security:
 - BearerAuth: []
 
 paths:
-  /health:
-    get:
-      tags: [系统]
-      summary: 健康检查
-      description: |
-        部署探针与前端存活检测使用。返回体**不包含 `data` 字段**，是本项目唯一的例外。
-      security: []
-      responses:
-        '200':
-          description: 服务正常
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    example: 0
-                  msg:
-                    type: string
-                    example: ok
-                  env:
-                    type: string
-                    example: development
-              example:
-                code: 0
-                msg: ok
-                env: development
-
   /api/v1/auth/register:
     post:
-      tags: [认证与账号]
+      tags: [01 认证与账号]
       summary: 注册
       description: |
         手机号 + 密码注册，注册成功直接返回令牌，无需再调登录接口。
@@ -200,7 +174,7 @@ paths:
 
   /api/v1/auth/login:
     post:
-      tags: [认证与账号]
+      tags: [01 认证与账号]
       summary: 登录
       description: |
         手机号 + 密码登录，返回令牌。
@@ -248,7 +222,7 @@ paths:
 
   /api/v1/auth/me:
     get:
-      tags: [认证与账号]
+      tags: [01 认证与账号]
       summary: 当前用户信息
       description: |
         返回当前令牌对应的用户。`role=rescuer` 时额外附带 `rescuer_profile` 救护员档案。
@@ -307,7 +281,7 @@ paths:
 
   /api/v1/auth/rescuer/location:
     post:
-      tags: [认证与账号]
+      tags: [01 认证与账号]
       summary: 救护员上报位置与在线状态
       description: |
         救护员上报当前坐标、在线状态与接单半径，供就近调度使用。
@@ -372,7 +346,7 @@ paths:
 
   /api/v1/orders:
     post:
-      tags: [求助工单]
+      tags: [02 求助工单]
       summary: 创建求助工单（核心接口）
       description: |
         老人本人或已绑定的家属均可发起求助。
@@ -480,7 +454,7 @@ paths:
                         reason: 语音中出现危重关键词，判定为需立即呼叫 120
                         confidence: 0.6
     get:
-      tags: [求助工单]
+      tags: [02 求助工单]
       summary: 我的工单列表
       description: |
         返回当前用户发起或与其绑定的工单，按创建时间倒序，**最多 50 条**。
@@ -535,7 +509,7 @@ paths:
 
   /api/v1/orders/{order_id}:
     get:
-      tags: [求助工单]
+      tags: [02 求助工单]
       summary: 工单详情
       description: |
         返回工单对象，**并附带 `dispatches` 派单记录数组**（谁被呼叫、是否接单）。
@@ -588,7 +562,7 @@ paths:
 
   /api/v1/orders/{order_id}/cancel:
     post:
-      tags: [求助工单]
+      tags: [02 求助工单]
       summary: 取消工单
       description: |
         将工单状态置为 `cancelled` 并写入 `finished_at`。
@@ -622,7 +596,7 @@ paths:
 
   /api/v1/dispatch/orders/{order_id}/candidates:
     get:
-      tags: [就近派单]
+      tags: [03 就近派单]
       summary: 查询附近可调度救护员
       description: |
         返回该工单附近的候选救护员，按**综合分 `score` 倒序**排列。
@@ -682,7 +656,7 @@ paths:
 
   /api/v1/dispatch/orders/{order_id}/call:
     post:
-      tags: [就近派单]
+      tags: [03 就近派单]
       summary: 向附近救护员发起呼叫
       description: |
         对该工单执行「**一单多呼**」：向最近 N 名候选救护员同时推送呼叫，
@@ -756,7 +730,7 @@ paths:
 
   /api/v1/dispatch/mine:
     get:
-      tags: [就近派单]
+      tags: [03 就近派单]
       summary: 我的派单列表（救护员）
       description: |
         返回当前救护员被呼叫过的派单记录，最多 50 条，按创建时间倒序，
@@ -816,7 +790,7 @@ paths:
 
   /api/v1/dispatch/{dispatch_id}/accept:
     post:
-      tags: [就近派单]
+      tags: [03 就近派单]
       summary: 救护员接单
       description: |
         救护员接受派单。一次事务内完成三件事：
@@ -870,7 +844,7 @@ paths:
 
   /api/v1/dispatch/{dispatch_id}/arrive:
     post:
-      tags: [就近派单]
+      tags: [03 就近派单]
       summary: 标记到达现场
       description: |
         工单状态推进到 `arrived`，写入 `arrived_at`。派单状态须为 `accepted`。
@@ -902,7 +876,7 @@ paths:
 
   /api/v1/dispatch/{dispatch_id}/finish:
     post:
-      tags: [就近派单]
+      tags: [03 就近派单]
       summary: 完成服务
       description: |
         派单状态与工单状态均置为 `finished`，写入 `finished_at`，
@@ -935,7 +909,7 @@ paths:
 
   /api/v1/notify/orders/{order_id}:
     post:
-      tags: [三方通知]
+      tags: [04 三方通知]
       summary: 触发三方通知
       description: |
         按分级规则触发通知，落库到 `notification_log` 表。
@@ -1013,7 +987,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
     get:
-      tags: [三方通知]
+      tags: [04 三方通知]
       summary: 查询工单的通知记录
       description: |
         返回该工单的全部通知留痕，按创建时间倒序。用于**通知审计与追责**。
@@ -1184,6 +1158,35 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /health:
+    get:
+      tags: [06 系统]
+      summary: 健康检查
+      description: |
+        部署探针与前端存活检测使用。返回体**不包含 `data` 字段**，是本项目唯一的例外。
+      security: []
+      responses:
+        '200':
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  msg:
+                    type: string
+                    example: ok
+                  env:
+                    type: string
+                    example: development
+              example:
+                code: 0
+                msg: ok
+                env: development
+
 components:
   securitySchemes:
     BearerAuth:
