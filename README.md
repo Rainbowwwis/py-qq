@@ -28,10 +28,21 @@ pytest -q        # 应显示 55 passed
 
 ### 新成员第一次配置
 
+表结构在 `migrations/` 里，**clone 之后一定要先应用一次迁移**，否则业务接口会报 `no such table`。
+
 ```bash
 pip install -r requirements-dev.txt
+
+# 用 Docker（表建在 MySQL 容器里）
+docker compose up -d --build
+docker compose exec web_dev python -m flask --app run db upgrade
+docker compose exec web_test python -m flask --app run db upgrade
+
+# 或不用 Docker（表建在本地 SQLite）
 flask --app run db upgrade        # 建表，等价于 flask init-db
 ```
+
+> 忘了这步的症状：`/health` 正常返回 200，但一调业务接口就是 500 + `no such table: user`。
 
 ### 标准流程：改了 `app/models/*.py` 之后
 
@@ -126,7 +137,19 @@ git add migrations/ && git commit -m "feat: ..."
 
 修改完成后，点击右下角的 **Apply & Restart**，等待 Docker Desktop 重启（右下角小鲸鱼图标不再闪烁，变成静止状态）。
 
-## 第二步：启动后端容器
+## 第二步：初始化数据库表结构（⚠️ 不能跳过）
+
+表结构由 `migrations/` 下的迁移脚本管理。**容器启动时不会自动建表**，数据库是空的，必须先手动应用迁移：
+
+```bash
+docker compose exec web_dev python -m flask --app run db upgrade
+docker compose exec web_test python -m flask --app run db upgrade
+```
+
+> **为什么必须做**：不执行这步，`/health` 会正常返回（它不查数据库），但任何业务接口都会报
+> `no such table: user` 并返回 **500**。这是新成员最常见的第一个坑。
+
+## 第三步：启动后端容器
 
 在终端中进入项目根目录（确保该目录下有 `docker-compose.yml` 文件），执行以下命令一键构建并后台启动：
 
@@ -136,13 +159,39 @@ docker compose up -d --build
 
 > **提示**：首次构建可能需要几分钟。看到终端打印出全屏绿色的 `✔`，且没有红色的 `ERROR` 报错，就说明容器已成功启动。
 
-## 第三步：测试是否跑通
+## 第四步：测试是否跑通
 
 容器启动完成后，打开浏览器，分别访问以下两个地址：
 
 - **开发环境测试**： [http://127.0.0.1:5000/health](http://127.0.0.1:5000/health)
 - **测试环境测试**： [http://127.0.0.1:5001/health](http://127.0.0.1:5001/health)
 
-> **检验标准**：如果浏览器页面返回类似 `{"code": 0, "msg": "ok", "env": "development"}` 的 JSON 数据，恭喜你，环境已经成功跑通了！
-> 
-> **注意**：复制完之后，检查一下代码块。正常渲染出来的代码块右上角会有“复制”按钮，左上角**只会显示 json 或 bash**（或者什么都不显示），不会把外围的 markdown 符号也带出来。如果显示异常，说明复制的时候不小心把最外层的三个反引号带进去了，删掉即可。
+> **检验标准**：如果浏览器页面返回类似 `{"code": 0, "msg": "ok", "env": "development"}` 的 JSON 数据，说明服务已启动。
+
+**建议再做一次真实业务验证**（能确认表结构确实建好了）：
+
+```bash
+curl -X POST http://127.0.0.1:5000/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"phone":"13800000001","password":"test123456","role":"elder","name":"测试老人"}'
+```
+
+返回 `{"code": 0, ...}` 即表示数据库已就绪。若返回 `code: 500`，多半是第二步的迁移没执行。
+
+---
+
+## 不用 Docker 的本地跑法（推荐日常开发）
+
+想快速调接口、不想等镜像构建的话：
+
+```bash
+pip install -r requirements-dev.txt
+flask --app run db upgrade        # 建表
+python run.py                     # 启动，默认 http://127.0.0.1:5000
+```
+
+跑测试则更简单——测试用内存数据库，**无需启动任何数据库服务**：
+
+```bash
+pytest -q        # 应显示 55 passed
+```
