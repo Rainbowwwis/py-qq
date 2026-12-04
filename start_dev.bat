@@ -1,49 +1,65 @@
 @echo off
 REM ============================================================
-REM  敲敲救 · 本地开发服务器启动脚本（免 Docker）
+REM  Knock-Rescue - local dev server launcher (no Docker needed)
 REM
-REM  用法：在本文件所在目录双击运行，或
-REM        start_dev.bat
+REM  Usage: double-click this file in its folder, or run:
+REM          start_dev.bat
 REM
-REM  作用：启动 Flask 开发服务器，监听 5000 端口，供 Apifox 调试。
-REM  数据：使用本地 SQLite 文件 instance\dev.db，不依赖 MySQL 容器。
+REM  Starts the Flask dev server on port 5000 for Apifox testing.
+REM  Data: local SQLite file instance\dev.db - no MySQL container.
+REM
+REM  NOTE: keep this file ASCII-only. CMD reads .bat files using the
+REM  system ANSI code page (GBK on Chinese Windows); UTF-8 Chinese
+REM  comments get garbled and each garbled line is then executed as a
+REM  command, which breaks the script. Same reason reset_db.bat is
+REM  pure English.
 REM ============================================================
 
 cd /d "%~dp0"
 
-if not exist ".venv" (
-    echo [错误] 未找到虚拟环境 .venv
-    echo 请先在当前目录执行：python -m venv .venv
-    echo 然后执行：.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+if not exist ".venv\Scripts\python.exe" (
+    echo [ERROR] Virtual environment .venv not found.
+    echo Create it first:  python -m venv .venv
+    echo Then install deps: .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
     pause
     exit /b 1
 )
 
 if not exist "instance" mkdir instance
 
-REM 数据库地址：SQLite 本地文件。注意必须用正斜杠。
-set DATABASE_URL=sqlite:///D:/knock-rescue/instance/dev.db
+REM SQLite URL: use %~dp0 (this script's own folder) so the path works
+REM wherever the repo was cloned. Never hardcode D:/knock-rescue.
+REM SQLite URLs need forward slashes, so convert backslashes.
+set "DB_FILE=%~dp0instance\dev.db"
+for %%i in ("%DB_FILE%") do set "DB_FILE=%%~fi"
+set "DB_FILE=%DB_FILE:\=/%"
+set "DATABASE_URL=sqlite:///%DB_FILE%"
 set FLASK_ENV=development
 
 echo.
 echo ============================================
-echo   敲敲救 后端开发服务器
+echo   Knock-Rescue - local dev server
 echo ============================================
-echo   地址：http://127.0.0.1:5000
-echo   健康检查：http://127.0.0.1:5000/health
-echo   数据库：instance\dev.db ^(SQLite 本地文件^)
-echo   停止服务：在此窗口按 Ctrl+C
-echo.
-echo   提示：首次使用请先建表
-echo   .venv\Scripts\python.exe -m flask --app run init-db
+echo   URL:      http://127.0.0.1:5000
+echo   Health:   http://127.0.0.1:5000/health
+echo   Database: instance\dev.db  (local SQLite file)
+echo   Stop:     press Ctrl+C in this window
 echo.
 echo ============================================
 echo.
 
-REM 首次运行自动建表（表已存在则跳过，不报错）
-.venv\Scripts\python.exe -m flask --app run init-db 2>nul
+REM Create tables on first run (no-op if they already exist).
+.venv\Scripts\python.exe -m flask --app run init-db
 
-echo 正在启动...
+if errorlevel 1 (
+    echo.
+    echo [ERROR] Failed to initialize the database. See the output above.
+    pause
+    exit /b 1
+)
+
+echo.
+echo Starting server...
 .venv\Scripts\python.exe run.py
 
 pause

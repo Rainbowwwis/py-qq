@@ -36,7 +36,12 @@ if exist "instance\dev.db" (
 )
 
 REM 2) rebuild every table by applying the migration scripts
-set DATABASE_URL=sqlite:///D:/knock-rescue/instance/dev.db
+REM %~dp0 = this script's own folder, so the path adapts to wherever the
+REM repo was cloned. Backslashes must become forward slashes in SQLite URLs.
+set "DB_FILE=%~dp0instance\dev.db"
+for %%i in ("%DB_FILE%") do set "DB_FILE=%%~fi"
+set "DB_FILE=%DB_FILE:\=/%"
+set "DATABASE_URL=sqlite:///%DB_FILE%"
 .venv\Scripts\python.exe -m flask --app run db upgrade
 
 if errorlevel 1 (

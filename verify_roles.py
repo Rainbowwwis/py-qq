@@ -4,8 +4,7 @@
 用途：验证「多角色令牌」方案在你的环境里真的成立。
       每个身份各持一枚独立令牌，互不覆盖；越权访问被正确拒绝。
 
-用法：
-    cd /d/knock-rescue
+用法（在项目根目录下执行）：
     .venv/Scripts/python.exe verify_roles.py
 
 前置：服务已启动（双击 start_dev.bat）

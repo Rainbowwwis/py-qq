@@ -1,0 +1,9 @@
+# Windows 批处理脚本必须用 CRLF 换行——CMD 对裸 LF 的处理不可靠，
+# 某些行会被吞掉或解析异常。
+*.bat text eol=crlf
+
+# 保持 Python 与文档文件的换行不被 Git 改写
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
