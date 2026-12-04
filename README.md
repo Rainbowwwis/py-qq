@@ -4,7 +4,7 @@
 
 「敲敲救」——基于多模态识别的 AI 应急响应与救护员调度平台。老人连敲三下即可触发求助，AI 收集信息并分级（L1 陪护 / L2 派就近救护员 / L3 同步 120），持证救护员按距离与评分就近接单，全程通知家属并留痕。
 
-**当前进度（2026-11 中期）**：后端骨架已完成——用户/救护员/工单/派单/通知五个模块、AI 分级服务、就近调度服务、9 个 pytest 用例全部通过。AI 分级暂用关键词规则，待接入 LLM/ASR。
+**当前进度（2026-12）**：后端骨架已完成——用户/家属绑定/救护员/工单/派单/通知六个模块、AI 分级服务、就近调度服务、20 个接口、55 个 pytest 用例全部通过。AI 分级暂用关键词规则，待接入 LLM/ASR。表结构由 Flask-Migrate 迁移脚本管理。
 
 **文档**（`docs/` 目录）：
 
@@ -17,8 +17,66 @@
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q        # 应显示 9 passed
+pytest -q        # 应显示 55 passed
 ```
+
+---
+
+## 数据库表结构管理（Flask-Migrate）
+
+表结构一律由 `migrations/` 下的**迁移脚本**管理。**不要再用 `db.create_all()`**——它不会写 `alembic_version` 表，会让版本状态和实际表结构脱节。
+
+### 新成员第一次配置
+
+```bash
+pip install -r requirements-dev.txt
+flask --app run db upgrade        # 建表，等价于 flask init-db
+```
+
+### 标准流程：改了 `app/models/*.py` 之后
+
+```bash
+# 1. 生成迁移脚本
+flask --app run db migrate -m "描述这次改了什么"
+
+# 2. 人工 review 脚本（必做！重点看 drop_ 开头的行）
+#    文件位置：migrations/versions/xxxxxxxxxxxx_描述.py
+
+# 3. 应用到当前数据库
+flask --app run db upgrade
+
+# 4. 把迁移脚本一起提交（migrations/ 必须入库，不能加进 .gitignore）
+git add migrations/ && git commit -m "feat: ..."
+```
+
+### 常用命令
+
+| 命令 | 作用 |
+|---|---|
+| `flask --app run db init` | 生成 `migrations/` 目录（只在项目初始化时执行一次） |
+| `flask --app run db migrate -m "说明"` | 对比模型与数据库，生成迁移脚本 |
+| `flask --app run db upgrade` | 把未应用的迁移应用到数据库 |
+| `flask --app run db downgrade` | 回滚一个版本 |
+| `flask --app run db current` | 查看当前数据库处于哪个版本 |
+| `flask --app run db history` | 查看所有迁移的历史 |
+| `flask --app run db check` | 校验数据库结构与模型是否一致 |
+| `flask --app run init-db` | 快捷方式，等价于 `db upgrade` |
+
+### 团队约定（请务必遵守）
+
+1. **迁移脚本必须入库**。`migrations/` 目录要跟着代码一起提交，别人才能同步表结构。新人 clone 下来只需跑一次 `flask --app run db upgrade`。
+2. **每次 `db migrate` 后必须人工 review**。Alembic 把"改字段名"识别成"删旧列 + 加新列"，脚本里会出现 `drop_column`，**数据会丢**。确认没问题再 `db upgrade`。
+3. **不要用 `db.create_all()`**。它和 `db upgrade` 不能混用，改表一律走迁移。
+4. **改表前先备份**。迁移是单向的，`downgrade` 的反向代码 Alembic 不保证在 MySQL 上正确，尤其是涉及数据转换的迁移。
+   ```bash
+   mysqldump -h127.0.0.1 -uroot -p qiaoqiao_dev > backup.sql
+   ```
+5. **以 MySQL 为准验证**。本地用 SQLite 方便，但 SQLite 的类型推断比 MySQL 宽松。迁移脚本最终必须能在 MySQL 上跑通（项目已开启 `render_as_batch`，同一份脚本两边都能执行）。
+6. **并行分支出现版本分叉**时，用 `flask --app run db merge -m "说明"` 合并两条迁移线。
+7. **改了 `requirements.txt` 要重建镜像**。Docker 环境下先 `docker compose up -d --build`，再执行迁移：
+   ```bash
+   docker compose exec web_dev python -m flask --app run db upgrade
+   ```
 
 ---
 

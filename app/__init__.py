@@ -8,7 +8,7 @@ import os
 from flask import Flask, jsonify
 
 from config import DevelopmentConfig, TestingConfig
-from .extensions import db
+from .extensions import db, migrate
 
 
 def create_app(config_object=None) -> Flask:
@@ -24,6 +24,11 @@ def create_app(config_object=None) -> Flask:
             app.config.from_object(DevelopmentConfig)
 
     db.init_app(app)
+    # 迁移支持：
+    #   compare_type=True   —— 列类型变化（如 int → varchar）也能被 autogenerate 检出
+    #   render_as_batch=True —— 迁移脚本以 batch 模式渲染，同一份脚本 SQLite 与 MySQL 都能执行
+    #                         （本地开发用 SQLite，生产用 MySQL，必须兼容两边）
+    migrate.init_app(app, db, compare_type=True, render_as_batch=True)
 
     from . import models  # noqa: F401  确保模型注册到 metadata
     from .api import api_bp
@@ -45,8 +50,14 @@ def create_app(config_object=None) -> Flask:
 
     @app.cli.command('init-db')
     def init_db():
-        """初始化数据库表：flask init-db"""
-        db.create_all()
-        print('数据表已创建')
+        """初始化数据库表结构：flask init-db
+
+        等价于 `flask db upgrade`——表结构一律由 migrations/ 下的迁移脚本管理，
+        不再使用 db.create_all()，否则 alembic_version 表与实际表结构会脱节。
+        """
+        from flask_migrate import upgrade
+
+        upgrade()
+        print('数据表已创建（迁移脚本已应用）')
 
     return app

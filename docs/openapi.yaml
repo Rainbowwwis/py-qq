@@ -72,7 +72,7 @@ servers:
 
 tags:
 - name: 认证与账号
-  description: 注册、登录、当前用户、救护员位置上报
+  description: 注册、登录、当前用户、救护员位置上
   x-apifox-folder: 01 认证与账号
 - name: 求助工单
   description: 敲击/语音触发建单、AI 分级、工单查询与取消
